@@ -13,6 +13,15 @@ data class MetaCompGuide(
 
 class MetaKnowledgeBase(context: Context) {
     private val comps: List<MetaCompGuide> = loadFromAssets(context)
+    val setLabel: String = loadSetLabel(context)
+
+    private fun loadSetLabel(context: Context): String {
+        return runCatching {
+            val raw = context.assets.open("meta_comps.json").bufferedReader().use { it.readText() }
+            val json = JSONObject(raw)
+            "${json.optString("set", "TFT")} (patch ${json.optString("patch", "")})"
+        }.getOrDefault("TFT Set 19 - Nhạc Hội Muôn Màu")
+    }
 
     private fun loadFromAssets(context: Context): List<MetaCompGuide> {
         return runCatching {
@@ -49,5 +58,12 @@ class MetaKnowledgeBase(context: Context) {
             if (found != null) return found
         }
         return null
+    }
+
+    fun summaryForPrompt(): String {
+        if (comps.isEmpty()) return ""
+        return comps.take(10).joinToString(" | ") { c ->
+            "${c.name} (cấp ${c.targetLevel}, đồ: ${c.coreItems})"
+        }
     }
 }

@@ -13,6 +13,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.SeekBar
+import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -29,14 +30,14 @@ class MainActivity : AppCompatActivity() {
     private val mediaProjectionLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             if (result.resultCode == Activity.RESULT_OK && result.data != null) {
+                saveConfig()
                 val intent = Intent(this, TftCoachService::class.java).apply {
                     action = TftCoachService.ACTION_START
                     putExtra(TftCoachService.EXTRA_RESULT_CODE, result.resultCode)
                     putExtra(TftCoachService.EXTRA_RESULT_DATA, result.data)
-                    putExtra(TftCoachService.EXTRA_SPEECH_RATE, speechRate)
                 }
                 ContextCompat.startForegroundService(this, intent)
-                binding.txtStatus.text = "Trạng thái: Đang chạy — mở TFT để nghe gọi kèo"
+                binding.txtStatus.text = "Trạng thái: Đang chạy — mở TFT, bấm nút SOI bất cứ lúc nào"
             } else {
                 binding.txtStatus.text = "Trạng thái: Bạn đã hủy quyền quay màn hình"
             }
@@ -44,8 +45,12 @@ class MainActivity : AppCompatActivity() {
 
     private val stateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            val debugText = intent?.getStringExtra(TftCoachService.EXTRA_DEBUG_TEXT) ?: return
-            binding.txtLastState.text = debugText
+            intent?.getStringExtra(TftCoachService.EXTRA_DEBUG_TEXT)?.let {
+                binding.txtLastState.text = it
+            }
+            intent?.getStringExtra(TftCoachService.EXTRA_ADVICE_TEXT)?.let {
+                binding.txtLastAdvice.text = it
+            }
         }
     }
 
@@ -62,6 +67,14 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        // Load saved config
+        binding.edtApiKey.setText(CoachPrefs.getApiKey(this))
+        binding.edtModel.setText(CoachPrefs.getModel(this))
+        binding.switchAutoStage.isChecked = CoachPrefs.isAutoStageEnabled(this)
+        speechRate = CoachPrefs.getSpeechRate(this)
+        binding.seekSpeechRate.progress = (((speechRate - 0.8f) / 1.0f) * 100f).toInt().coerceIn(0, 100)
+        binding.txtSpeechRate.text = "%.2fx".format(speechRate)
+
         binding.seekSpeechRate.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                 speechRate = 0.8f + (progress / 100f) * 1.0f
@@ -70,6 +83,11 @@ class MainActivity : AppCompatActivity() {
             override fun onStartTrackingTouch(seekBar: SeekBar?) {}
             override fun onStopTrackingTouch(seekBar: SeekBar?) {}
         })
+
+        binding.btnSaveConfig.setOnClickListener {
+            saveConfig()
+            Toast.makeText(this, "Đã lưu cấu hình AI", Toast.LENGTH_SHORT).show()
+        }
 
         binding.btnOverlayPermission.setOnClickListener {
             if (!Settings.canDrawOverlays(this)) {
@@ -89,6 +107,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         binding.btnStart.setOnClickListener {
+            saveConfig()
             val mpm = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             mediaProjectionLauncher.launch(mpm.createScreenCaptureIntent())
         }
@@ -101,6 +120,16 @@ class MainActivity : AppCompatActivity() {
             )
             binding.txtStatus.text = "Trạng thái: Đã dừng"
         }
+    }
+
+    private fun saveConfig() {
+        CoachPrefs.save(
+            context = this,
+            apiKey = binding.edtApiKey.text?.toString().orEmpty(),
+            model = binding.edtModel.text?.toString().orEmpty(),
+            autoStage = binding.switchAutoStage.isChecked,
+            speechRate = speechRate
+        )
     }
 
     override fun onStart() {

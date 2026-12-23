@@ -16,49 +16,62 @@ import kotlin.math.abs
 
 class FloatingOverlayController(
     private val context: Context,
-    private val onTogglePause: () -> Boolean,
-    private val onForceCall: () -> Unit,
+    private val onInspectNow: () -> Unit,
+    private val onToggleAuto: () -> Boolean,
     private val onStopRequested: () -> Unit
 ) {
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private var rootView: LinearLayout? = null
     private var statusText: TextView? = null
-    private var toggleBtn: TextView? = null
+    private var soiBtn: TextView? = null
+    private var autoBtn: TextView? = null
 
     @SuppressLint("ClickableViewAccessibility")
-    fun show() {
+    fun show(initialAuto: Boolean) {
         if (!Settings.canDrawOverlays(context) || rootView != null) return
 
         val bg = GradientDrawable().apply {
-            setColor(Color.parseColor("#CC1A1A2E"))
+            setColor(Color.parseColor("#D9111827"))
             cornerRadius = 28f
-            setStroke(2, Color.parseColor("#66FFD166"))
+            setStroke(2, Color.parseColor("#88FFD166"))
         }
 
         val container = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = bg
-            setPadding(22, 10, 18, 10)
+            setPadding(18, 10, 14, 10)
+        }
+
+        val btnSoi = TextView(context).apply {
+            text = "SOI"
+            setTextColor(Color.parseColor("#111827"))
+            textSize = 11f
+            setPadding(14, 6, 14, 6)
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#FBBF24"))
+                cornerRadius = 18f
+            }
+            setOnClickListener { onInspectNow() }
         }
 
         val tvStatus = TextView(context).apply {
-            text = "TFT • --"
+            text = "-- | L? | ?g"
             setTextColor(Color.WHITE)
-            textSize = 12f
-            setPadding(0, 0, 16, 0)
-            setOnClickListener { onForceCall() }
+            textSize = 11f
+            setPadding(12, 0, 12, 0)
+            setOnClickListener { onInspectNow() }
         }
 
-        val btnPause = TextView(context).apply {
-            text = "ON"
-            setTextColor(Color.parseColor("#4ADE80"))
-            textSize = 12f
-            setPadding(12, 4, 12, 4)
+        val btnAuto = TextView(context).apply {
+            text = if (initialAuto) "AUTO" else "TAY"
+            setTextColor(if (initialAuto) Color.parseColor("#4ADE80") else Color.parseColor("#94A3B8"))
+            textSize = 11f
+            setPadding(8, 4, 8, 4)
             setOnClickListener {
-                val paused = onTogglePause()
-                text = if (paused) "OFF" else "ON"
-                setTextColor(if (paused) Color.parseColor("#F87171") else Color.parseColor("#4ADE80"))
+                val enabled = onToggleAuto()
+                text = if (enabled) "AUTO" else "TAY"
+                setTextColor(if (enabled) Color.parseColor("#4ADE80") else Color.parseColor("#94A3B8"))
             }
         }
 
@@ -66,12 +79,13 @@ class FloatingOverlayController(
             text = "✕"
             setTextColor(Color.parseColor("#CBD5E1"))
             textSize = 12f
-            setPadding(12, 4, 4, 4)
+            setPadding(10, 4, 4, 4)
             setOnClickListener { onStopRequested() }
         }
 
+        container.addView(btnSoi)
         container.addView(tvStatus)
-        container.addView(btnPause)
+        container.addView(btnAuto)
         container.addView(btnClose)
 
         val params = WindowManager.LayoutParams(
@@ -86,7 +100,6 @@ class FloatingOverlayController(
             y = 140
         }
 
-        // Cho phép kéo thả bong bóng sang góc bất kỳ trên màn hình game
         var initialX = 0
         var initialY = 0
         var initialTouchX = 0f
@@ -106,7 +119,7 @@ class FloatingOverlayController(
                 MotionEvent.ACTION_MOVE -> {
                     val dx = (event.rawX - initialTouchX).toInt()
                     val dy = (event.rawY - initialTouchY).toInt()
-                    if (abs(dx) > 8 || abs(dy) > 8) {
+                    if (abs(dx) > 10 || abs(dy) > 10) {
                         moved = true
                         params.x = initialX + dx
                         params.y = initialY + dy
@@ -118,8 +131,9 @@ class FloatingOverlayController(
             }
         }
 
+        soiBtn = btnSoi
         statusText = tvStatus
-        toggleBtn = btnPause
+        autoBtn = btnAuto
         rootView = container
         windowManager.addView(container, params)
     }
@@ -128,10 +142,17 @@ class FloatingOverlayController(
         statusText?.post { statusText?.text = text }
     }
 
+    fun setAnalyzing(isBusy: Boolean) {
+        soiBtn?.post {
+            soiBtn?.text = if (isBusy) "..." else "SOI"
+        }
+    }
+
     fun hide() {
         rootView?.let { runCatching { windowManager.removeView(it) } }
         rootView = null
         statusText = null
-        toggleBtn = null
+        soiBtn = null
+        autoBtn = null
     }
 }

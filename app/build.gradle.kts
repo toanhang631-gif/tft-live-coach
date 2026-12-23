@@ -11,8 +11,8 @@ android {
         applicationId = "com.tftcoach.live"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
     }
 
     buildTypes {
@@ -43,6 +43,9 @@ dependencies {
     implementation("com.google.android.material:material:1.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 
-    // On-device OCR (fast, offline) for Stage, Timer, Gold, XP, Traits, HP
+    // Fast on-device OCR for live HUD & stage-change trigger
     implementation("com.google.mlkit:text-recognition:16.0.1")
+
+    // HTTP client for Gemini Vision API
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
 }

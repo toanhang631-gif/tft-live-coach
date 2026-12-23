@@ -28,6 +28,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicBoolean
 
 class TftCoachService : Service() {
 
@@ -36,14 +37,15 @@ class TftCoachService : Service() {
         const val ACTION_STOP = "com.tftcoach.live.ACTION_STOP"
         const val EXTRA_RESULT_CODE = "result_code"
         const val EXTRA_RESULT_DATA = "result_data"
-        const val EXTRA_SPEECH_RATE = "speech_rate"
 
         const val BROADCAST_STATE_UPDATE = "com.tftcoach.live.STATE_UPDATE"
         const val EXTRA_DEBUG_TEXT = "debug_text"
+        const val EXTRA_ADVICE_TEXT = "advice_text"
 
         private const val CHANNEL_ID = "tft_live_coach_channel"
         private const val NOTIFICATION_ID = 1001
-        private const val CAPTURE_INTERVAL_MS = 1400L
+        private const val CAPTURE_INTERVAL_MS = 1600L
+        private const val AUTO_VISION_COOLDOWN_MS = 10_000L
     }
 
     private var mediaProjection: MediaProjection? = null
@@ -52,40 +54,41 @@ class TftCoachService : Service() {
     private var backgroundThread: HandlerThread? = null
     private var backgroundHandler: Handler? = null
 
-    private var isPaused = false
     private var lastState: GameState? = null
+    private var lastAutoStage: String? = null
+    private var lastVisionCallMs: Long = 0L
+    private var autoStageEnabled: Boolean = true
+    private val isAnalyzing = AtomicBoolean(false)
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var captureJob: Job? = null
 
+    private lateinit var metaKb: MetaKnowledgeBase
     private lateinit var parser: GameStateParser
-    private lateinit var decisionEngine: DecisionEngine
+    private lateinit var visionCoach: GeminiVisionCoach
     private lateinit var voiceCoach: VoiceCoach
     private lateinit var overlayController: FloatingOverlayController
 
     override fun onCreate() {
         super.onCreate()
         RoiConfig.load(this)
+        metaKb = MetaKnowledgeBase(this)
         parser = GameStateParser()
-        decisionEngine = DecisionEngine(MetaKnowledgeBase(this))
+        visionCoach = GeminiVisionCoach(metaKb)
         voiceCoach = VoiceCoach(this)
+        autoStageEnabled = CoachPrefs.isAutoStageEnabled(this)
+
         overlayController = FloatingOverlayController(
             context = this,
-            onTogglePause = {
-                isPaused = !isPaused
-                voiceCoach.speak(if (isPaused) "Tạm dừng" else "Tiếp tục", flushQueue = true)
-                isPaused
-            },
-            onForceCall = {
-                val state = lastState
-                if (state != null) {
-                    voiceCoach.speak(decisionEngine.forceCall(state), flushQueue = true)
-                } else {
-                    voiceCoach.speak("Chưa đọc được bàn cờ, thử lại sau một giây.", flushQueue = true)
-                }
+            onInspectNow = { triggerVisionAnalysis(manual = true) },
+            onToggleAuto = {
+                autoStageEnabled = !autoStageEnabled
+                voiceCoach.speak(if (autoStageEnabled) "Bật tự soi mỗi round" else "Chế độ bấm tay", flushQueue = true)
+                autoStageEnabled
             },
             onStopRequested = { stopSelf() }
         )
+
         createNotificationChannel()
         backgroundThread = HandlerThread("TftCaptureThread").apply { start() }
         backgroundHandler = Handler(backgroundThread!!.looper)
@@ -98,8 +101,8 @@ class TftCoachService : Service() {
                 return START_NOT_STICKY
             }
             ACTION_START -> {
-                val rate = intent.getFloatExtra(EXTRA_SPEECH_RATE, 1.20f)
-                voiceCoach.setSpeechRate(rate)
+                autoStageEnabled = CoachPrefs.isAutoStageEnabled(this)
+                voiceCoach.setSpeechRate(CoachPrefs.getSpeechRate(this))
 
                 val notification = buildNotification("Đang theo dõi màn hình TFT...")
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -122,8 +125,13 @@ class TftCoachService : Service() {
 
                 if (resultCode == Activity.RESULT_OK && data != null) {
                     startProjection(resultCode, data)
-                    overlayController.show()
-                    voiceCoach.speak("Đã bật cố vấn TFT. Chúc bạn top một.", flushQueue = true)
+                    overlayController.show(autoStageEnabled)
+                    val apiKey = CoachPrefs.getApiKey(this)
+                    if (apiKey.isBlank()) {
+                        voiceCoach.speak("Đã bật, nhưng bạn chưa dán Gemini API Key trong app.", flushQueue = true)
+                    } else {
+                        voiceCoach.speak("Đã bật cố vấn AI. Mở shop hoặc bấm nút Soi bất cứ lúc nào.", flushQueue = true)
+                    }
                 } else {
                     stopSelf()
                 }
@@ -167,31 +175,75 @@ class TftCoachService : Service() {
         captureJob?.cancel()
         captureJob = serviceScope.launch {
             while (isActive) {
-                if (!isPaused) {
-                    val bitmap = acquireLatestBitmap()
-                    if (bitmap != null) {
-                        try {
-                            val state = parser.parse(bitmap)
-                            lastState = state
-                            overlayController.updateHud(state.shortHudSummary())
-                            sendBroadcast(
-                                Intent(BROADCAST_STATE_UPDATE)
-                                    .setPackage(packageName)
-                                    .putExtra(EXTRA_DEBUG_TEXT, state.debugText())
-                            )
+                val bitmap = acquireLatestBitmap()
+                if (bitmap != null) {
+                    try {
+                        val state = parser.parse(bitmap)
+                        lastState = state
+                        overlayController.updateHud(state.shortHudSummary())
+                        broadcastUpdate(debugText = state.debugText(), adviceText = null)
 
-                            val call = decisionEngine.evaluate(state)
-                            if (call != null) {
-                                voiceCoach.speak(call, flushQueue = true)
-                            }
-                        } finally {
-                            bitmap.recycle()
+                        val stage = state.stage
+                        val now = System.currentTimeMillis()
+                        if (autoStageEnabled &&
+                            stage != null &&
+                            stage != lastAutoStage &&
+                            now - lastVisionCallMs >= AUTO_VISION_COOLDOWN_MS &&
+                            CoachPrefs.getApiKey(this@TftCoachService).isNotBlank()
+                        ) {
+                            lastAutoStage = stage
+                            // Copy bitmap before recycling so Vision call has clean image
+                            val snapshot = bitmap.copy(Bitmap.Config.ARGB_8888, false)
+                            runVisionOnSnapshot(snapshot, state)
                         }
+                    } finally {
+                        bitmap.recycle()
                     }
                 }
                 delay(CAPTURE_INTERVAL_MS)
             }
         }
+    }
+
+    private fun triggerVisionAnalysis(manual: Boolean) {
+        if (isAnalyzing.get()) return
+        val freshBitmap = acquireLatestBitmap()
+        if (freshBitmap == null) {
+            if (manual) voiceCoach.speak("Chưa chụp được màn hình, thử lại sau một giây.", flushQueue = true)
+            return
+        }
+        runVisionOnSnapshot(freshBitmap, lastState)
+    }
+
+    private fun runVisionOnSnapshot(snapshot: Bitmap, state: GameState?) {
+        if (!isAnalyzing.compareAndSet(false, true)) {
+            snapshot.recycle()
+            return
+        }
+        lastVisionCallMs = System.currentTimeMillis()
+        overlayController.setAnalyzing(true)
+
+        val apiKey = CoachPrefs.getApiKey(this)
+        val model = CoachPrefs.getModel(this)
+
+        serviceScope.launch {
+            try {
+                val result = visionCoach.analyzeFrame(snapshot, state, apiKey, model)
+                broadcastUpdate(debugText = state?.debugText(), adviceText = result.spokenText)
+                voiceCoach.speak(result.spokenText, flushQueue = true)
+            } finally {
+                snapshot.recycle()
+                isAnalyzing.set(false)
+                overlayController.setAnalyzing(false)
+            }
+        }
+    }
+
+    private fun broadcastUpdate(debugText: String?, adviceText: String?) {
+        val intent = Intent(BROADCAST_STATE_UPDATE).setPackage(packageName)
+        if (debugText != null) intent.putExtra(EXTRA_DEBUG_TEXT, debugText)
+        if (adviceText != null) intent.putExtra(EXTRA_ADVICE_TEXT, adviceText)
+        sendBroadcast(intent)
     }
 
     private fun acquireLatestBitmap(): Bitmap? {
@@ -235,7 +287,7 @@ class TftCoachService : Service() {
 
     private fun buildNotification(text: String): Notification {
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("TFT Live Voice Coach")
+            .setContentTitle("TFT Live Vision Coach")
             .setContentText(text)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setOngoing(true)
