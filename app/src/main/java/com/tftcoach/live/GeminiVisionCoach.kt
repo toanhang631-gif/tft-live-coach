@@ -18,11 +18,6 @@ data class VisionCoachResult(
     val isError: Boolean = false
 )
 
-/**
- * Bộ não Multimodal Vision AI (Gemini Flash):
- * Gửi ảnh chụp màn hình TFT thực tế + context OCR + meta Set 19 lên Gemini
- * để nhận lệnh shot-call cụ thể: mua ai, bán ai, ghép đồ gì, lên sân ai, đi chợ nhặt gì.
- */
 class GeminiVisionCoach(private val metaKb: MetaKnowledgeBase) {
 
     private val client = OkHttpClient.Builder()
@@ -36,18 +31,19 @@ class GeminiVisionCoach(private val metaKb: MetaKnowledgeBase) {
     suspend fun analyzeFrame(
         frame: Bitmap,
         state: GameState?,
+        question: CoachQuestion,
         apiKey: String,
         model: String
     ): VisionCoachResult = withContext(Dispatchers.IO) {
         if (apiKey.isBlank()) {
             return@withContext VisionCoachResult(
-                spokenText = "Chưa có Gemini API Key. Mở app để dán key trước khi soi.",
+                spokenText = "Chưa có Gemini API Key. Mở app để dán key trước khi hỏi.",
                 isError = true
             )
         }
 
         val base64Jpeg = encodeResizedJpeg(frame, maxWidth = 1280, quality = 80)
-        val prompt = buildPrompt(state)
+        val prompt = buildPrompt(state, question)
 
         val requestJson = JSONObject().apply {
             put(
@@ -58,9 +54,8 @@ class GeminiVisionCoach(private val metaKb: MetaKnowledgeBase) {
                         JSONObject().put(
                             "text",
                             "Bạn là tuyển thủ TFT Top 1 thế giới đang ngồi cạnh shot-call trực tiếp bằng giọng nói tiếng Việt. " +
-                                "CHỈ đọc lệnh hành động cụ thể nhìn thấy trên màn hình (tối đa 45 từ, 2-3 câu cực ngắn để kịp thao tác). " +
-                                "CẤM nói chung chung kiểu 'giữ máu tích tiền' nếu không nói rõ hành động. " +
-                                "Nếu không nhìn rõ tướng/đồ nào thì nói thẳng là chưa thấy rõ (hoặc nhắc mở Shop), tuyệt đối không bịa tên tướng."
+                                "Chỉ trả lời đúng câu hỏi người dùng chọn, tối đa 40 từ (1-2 câu cực ngắn, chốt thẳng hành động để kịp bấm tay). " +
+                                "Không vòng vo, không nói chung chung 'giữ máu tích tiền'. Không nhìn rõ tướng/đồ thì nói thẳng chưa thấy rõ, tuyệt đối không bịa."
                         )
                     )
                 )
@@ -86,8 +81,8 @@ class GeminiVisionCoach(private val metaKb: MetaKnowledgeBase) {
             put(
                 "generationConfig",
                 JSONObject()
-                    .put("temperature", 0.25)
-                    .put("maxOutputTokens", 140)
+                    .put("temperature", 0.2)
+                    .put("maxOutputTokens", 130)
             )
         }
 
@@ -121,7 +116,7 @@ class GeminiVisionCoach(private val metaKb: MetaKnowledgeBase) {
                     .orEmpty()
 
                 if (text.isBlank()) {
-                    VisionCoachResult("AI chưa trả về lệnh rõ ràng, thử bấm soi lại.", isError = true)
+                    VisionCoachResult("AI chưa đọc rõ màn hình, thử hỏi lại.", isError = true)
                 } else {
                     VisionCoachResult(text.replace("*", "").replace("#", "").replace("\n", " ").trim())
                 }
@@ -131,7 +126,7 @@ class GeminiVisionCoach(private val metaKb: MetaKnowledgeBase) {
         }
     }
 
-    private fun buildPrompt(state: GameState?): String {
+    private fun buildPrompt(state: GameState?, question: CoachQuestion): String {
         val hudInfo = state?.shortHudSummary() ?: "chưa đọc được OCR"
         val traits = state?.traits?.joinToString(", ") { "${it.name} ${it.count}" } ?: "chưa rõ"
         return """
@@ -139,12 +134,8 @@ Phiên bản: ${metaKb.setLabel}.
 OCR phụ trợ: $hudInfo. Tộc/hệ OCR: $traits.
 Meta tham khảo: ${metaKb.summaryForPrompt()}.
 
-Hãy nhìn kỹ ảnh chụp màn hình TFT Mobile này và ra lệnh NGAY theo đúng tình huống đang hiện:
-- Nếu ĐANG MỞ SHOP: mua tướng nào, bỏ/bán tướng nào, cho ai lên sân.
-- Nếu ĐANG Ở BÀN CỜ: có nên lên cấp không, ghép mảnh đồ nào lắp cho tướng nào (hoặc chuyển đồ nếu cần).
-- Nếu ĐANG CHỌN LÕI: chọn lõi nào (trái/giữa/phải) và lý do 3 chữ.
-- Nếu ĐANG ĐI CHỢ (carousel): ưu tiên nhặt mảnh trang bị nào cho form bài hiện tại.
-Chỉ trả lời bằng 2-3 câu ngắn gọn, đọc thẳng thành lệnh tiếng Việt tự nhiên.
+CÂU HỎI NGƯỜI CHƠI CHỌN: ${question.label}
+YÊU CẦU: ${question.focusPrompt}
 """.trimIndent()
     }
 

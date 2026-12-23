@@ -45,7 +45,7 @@ class TftCoachService : Service() {
         private const val CHANNEL_ID = "tft_live_coach_channel"
         private const val NOTIFICATION_ID = 1001
         private const val CAPTURE_INTERVAL_MS = 1600L
-        private const val AUTO_VISION_COOLDOWN_MS = 10_000L
+        private const val AUTO_VISION_COOLDOWN_MS = 12_000L
     }
 
     private var mediaProjection: MediaProjection? = null
@@ -57,7 +57,7 @@ class TftCoachService : Service() {
     private var lastState: GameState? = null
     private var lastAutoStage: String? = null
     private var lastVisionCallMs: Long = 0L
-    private var autoStageEnabled: Boolean = true
+    private var autoStageEnabled: Boolean = false
     private val isAnalyzing = AtomicBoolean(false)
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -80,7 +80,7 @@ class TftCoachService : Service() {
 
         overlayController = FloatingOverlayController(
             context = this,
-            onInspectNow = { triggerVisionAnalysis(manual = true) },
+            onQuestionSelected = { question -> triggerVisionAnalysis(question, waitForMenuHide = true) },
             onToggleAuto = {
                 autoStageEnabled = !autoStageEnabled
                 voiceCoach.speak(if (autoStageEnabled) "Bật tự soi mỗi round" else "Chế độ bấm tay", flushQueue = true)
@@ -125,12 +125,13 @@ class TftCoachService : Service() {
 
                 if (resultCode == Activity.RESULT_OK && data != null) {
                     startProjection(resultCode, data)
-                    overlayController.show(autoStageEnabled)
-                    val apiKey = CoachPrefs.getApiKey(this)
-                    if (apiKey.isBlank()) {
-                        voiceCoach.speak("Đã bật, nhưng bạn chưa dán Gemini API Key trong app.", flushQueue = true)
+                    val shown = overlayController.show(autoStageEnabled)
+                    if (!shown) {
+                        voiceCoach.speak("Chưa có quyền hiển thị nổi. Vào cài đặt ứng dụng bật hiển thị trên ứng dụng khác.", flushQueue = true)
+                    } else if (CoachPrefs.getApiKey(this).isBlank()) {
+                        voiceCoach.speak("Đã bật menu hỏi AI, nhưng bạn chưa dán Gemini API Key.", flushQueue = true)
                     } else {
-                        voiceCoach.speak("Đã bật cố vấn AI. Mở shop hoặc bấm nút Soi bất cứ lúc nào.", flushQueue = true)
+                        voiceCoach.speak("Đã bật cố vấn. Chạm nút Hỏi AI để chọn câu hỏi.", flushQueue = true)
                     }
                 } else {
                     stopSelf()
@@ -192,9 +193,8 @@ class TftCoachService : Service() {
                             CoachPrefs.getApiKey(this@TftCoachService).isNotBlank()
                         ) {
                             lastAutoStage = stage
-                            // Copy bitmap before recycling so Vision call has clean image
                             val snapshot = bitmap.copy(Bitmap.Config.ARGB_8888, false)
-                            runVisionOnSnapshot(snapshot, state)
+                            runVisionOnSnapshot(snapshot, state, CoachQuestion.FULL_SCAN)
                         }
                     } finally {
                         bitmap.recycle()
@@ -205,17 +205,23 @@ class TftCoachService : Service() {
         }
     }
 
-    private fun triggerVisionAnalysis(manual: Boolean) {
+    private fun triggerVisionAnalysis(question: CoachQuestion, waitForMenuHide: Boolean) {
         if (isAnalyzing.get()) return
-        val freshBitmap = acquireLatestBitmap()
-        if (freshBitmap == null) {
-            if (manual) voiceCoach.speak("Chưa chụp được màn hình, thử lại sau một giây.", flushQueue = true)
-            return
+        serviceScope.launch {
+            if (waitForMenuHide) {
+                // Chờ 180ms để menu nổi ẩn hẳn rồi mới chụp màn hình game sạch
+                delay(180L)
+            }
+            val freshBitmap = acquireLatestBitmap()
+            if (freshBitmap == null) {
+                voiceCoach.speak("Chưa chụp được màn hình, thử lại sau một giây.", flushQueue = true)
+                return@launch
+            }
+            runVisionOnSnapshot(freshBitmap, lastState, question)
         }
-        runVisionOnSnapshot(freshBitmap, lastState)
     }
 
-    private fun runVisionOnSnapshot(snapshot: Bitmap, state: GameState?) {
+    private fun runVisionOnSnapshot(snapshot: Bitmap, state: GameState?, question: CoachQuestion) {
         if (!isAnalyzing.compareAndSet(false, true)) {
             snapshot.recycle()
             return
@@ -228,8 +234,11 @@ class TftCoachService : Service() {
 
         serviceScope.launch {
             try {
-                val result = visionCoach.analyzeFrame(snapshot, state, apiKey, model)
-                broadcastUpdate(debugText = state?.debugText(), adviceText = result.spokenText)
+                val result = visionCoach.analyzeFrame(snapshot, state, question, apiKey, model)
+                broadcastUpdate(
+                    debugText = state?.debugText(),
+                    adviceText = "[${question.label}] ${result.spokenText}"
+                )
                 voiceCoach.speak(result.spokenText, flushQueue = true)
             } finally {
                 snapshot.recycle()
