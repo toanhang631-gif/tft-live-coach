@@ -46,12 +46,9 @@ data class GameState(
         val hpSummary = if (lobbyHps.isEmpty()) "none" else lobbyHps.take(4).joinToString(", ")
         return buildString {
             appendLine("HUD: ${shortHudSummary()}")
-            appendLine("Stage raw: '${rawStageText.replace('
-', ' ')}'")
-            appendLine("Gold raw:  '${rawGoldText.replace('
-', ' ')}'")
-            appendLine("XP raw:    '${rawLevelText.replace('
-', ' ')}' -> xp=${xp?.current}/${xp?.needed}, lvl=$level")
+            appendLine("Stage raw: '${rawStageText.replace('\n', ' ')}'")
+            appendLine("Gold raw:  '${rawGoldText.replace('\n', ' ')}'")
+            appendLine("XP raw:    '${rawLevelText.replace('\n', ' ')}' -> xp=${xp?.current}/${xp?.needed}, lvl=$level")
             appendLine("Traits:    $traitsSummary")
             appendLine("Top HPs:   $hpSummary")
         }
