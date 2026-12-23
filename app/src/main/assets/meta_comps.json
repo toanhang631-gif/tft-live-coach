@@ -1,0 +1,91 @@
+{
+  "set": "Set 19 - Nhạc Hội Muôn Màu (Prismatic Tour)",
+  "patch": "19.2b",
+  "updated": "2026-12-23",
+  "comps": [
+    {
+      "name": "True Damage Qiyana Reroll",
+      "keywords": ["True Damage", "Qiyana"],
+      "targetLevel": 6,
+      "coreItems": "Đồ sát thương và hút máu cho Qiyana, chống chịu cho Gragas",
+      "tip": "Slow roll cấp 6 nâng Qiyana, Evelynn và Gragas 3 sao. Cân nhắc chốt Mặt A khi thắng hoặc Mặt B khi thua."
+    },
+    {
+      "name": "Cổ Điển Jhin / Thresh Fast 9",
+      "keywords": ["Cổ Điển", "Co Dien", "Classical", "Hát Chính", "Hat Chinh"],
+      "targetLevel": 9,
+      "coreItems": "Đồ sát thương tầm xa + năng lượng cho Jhin, đồ tank cho Thresh/Galio/Nasus",
+      "tip": "Giữ máu đầu trận, đẩy thẳng Fast 8 rồi Fast 9 quanh Thresh, Jhin, Vladimir, Mel, Galio, Nasus, Lucian."
+    },
+    {
+      "name": "Phi Thường Amumu Malzahar",
+      "keywords": ["Phi Thường", "Phi Thuong", "Prodigy"],
+      "targetLevel": 7,
+      "coreItems": "SMPT và hồi năng lượng cho Malzahar, đồ chống chịu cho Amumu/Neeko",
+      "tip": "Chơi slow roll cấp 7 quanh Malzahar, Amumu, Alune, Ekko. Gom đủ 5 nhạc cụ để mở khóa Baron Nashor."
+    },
+    {
+      "name": "K/DA Rising Stars",
+      "keywords": ["K/DA", "KDA"],
+      "targetLevel": 8,
+      "coreItems": "SMPT cho Seraphine/Ahri, chống chịu cho Neeko/Gragas",
+      "tip": "Tích Phấn Khích mỗi vòng. Nếu có sớm Neeko/Gragas/Seraphine thì slow roll cấp 5, còn hướng Ahri/Akali thì đẩy cấp 8."
+    },
+    {
+      "name": "Heartsteel Encore Ezreal / Aphelios",
+      "keywords": ["Heartsteel", "Encore"],
+      "targetLevel": 8,
+      "coreItems": "Tốc đánh và sát thương vật lý cho Ezreal/Aphelios, đồ tank cho K'Sante/Sett",
+      "tip": "Ổn định bộ khung cấp 6 rồi nâng lên 8-9 để hoàn thiện Ezreal, Lucian, K'Sante, Sett, Galio."
+    },
+    {
+      "name": "Jazz Jinx / Ahri Fast 8",
+      "keywords": ["Jazz"],
+      "targetLevel": 8,
+      "coreItems": "Tốc đánh/SMPT tùy Jinx hay Ahri, đồ tank cho Shyvana/Smeech",
+      "tip": "Đẩy Fast 8 kích nhiều mốc tộc hệ khác nhau để tối đa sức mạnh Jazz."
+    },
+    {
+      "name": "Beach Pop / Juggernaut",
+      "keywords": ["Beach Pop", "Juggernaut", "Dũng Sĩ", "Dung Si"],
+      "targetLevel": 8,
+      "coreItems": "Chống chịu cho Taric/Zac, tốc đánh/SMPT cho Ashe/Ziggs/Annie",
+      "tip": "Nếu chơi form reroll Annie/Ashe/Lulu thì roll cấp 6; nếu chơi Graves/Zac/Taliyah thì đẩy Fast 8."
+    },
+    {
+      "name": "Disco Zeri Fast 9",
+      "keywords": ["Disco"],
+      "targetLevel": 9,
+      "coreItems": "Tốc đánh cho Zeri, đồ tank cho Dr. Mundo/Smeech",
+      "tip": "Giữ máu tốt bằng khung sớm để đẩy lên Fast 9 chốt Zeri, Dr. Mundo, Smeech, Yorick."
+    },
+    {
+      "name": "Biên Đạo (Choreographer) Ahri",
+      "keywords": ["Biên Đạo", "Bien Dao", "Biến Đảo", "Choreographer"],
+      "targetLevel": 8,
+      "coreItems": "SMPT và hồi năng lượng cho Ahri, chống chịu cho Leona/Smeech",
+      "tip": "Xếp tướng tank ở 2 hàng trước lấy lá chắn và chủ lực phía sau nhận khuếch đại sát thương."
+    },
+    {
+      "name": "Pentakill Mordekaiser Fast 8",
+      "keywords": ["Pentakill"],
+      "targetLevel": 8,
+      "coreItems": "Huyết Kiếm, Quyền Năng hoặc đồ đấu sĩ cho Mordekaiser/Yorick",
+      "tip": "Lên cấp 8 xoay quanh Mordekaiser, Yorick, Mel, Nidalee."
+    },
+    {
+      "name": "Ngoại Đạo (Renegade) / Wall of Sound",
+      "keywords": ["Ngoại Đạo", "Ngoai Dao", "Renegade", "Trickshot", "Tốc Kích", "Toc Kich"],
+      "targetLevel": 8,
+      "coreItems": "Đồ sát thương tay dài cho Graves/Vayne/Twisted Fate/Draven",
+      "tip": "Draven thì slow roll cấp 7; còn Zac, Graves, Vayne, Twisted Fate thì đẩy Fast 8."
+    },
+    {
+      "name": "Vệ Sĩ / Đấu Sĩ Tank Flex",
+      "keywords": ["Vệ Sĩ", "Ve Si", "Bodyguard", "Đấu Sĩ", "Dau Si", "Bruiser"],
+      "targetLevel": 8,
+      "coreItems": "Giáp Máu, Giáp Gai, Vuốt Rồng cho tuyến đầu",
+      "tip": "Dàn tank mạnh dùng để giữ máu đầu trận rồi linh hoạt xoay sang chủ lực 4-5 vàng ra đẹp ở cấp 8."
+    }
+  ]
+}
